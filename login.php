@@ -9,14 +9,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = $_POST['password'] ?? '';
 
     if (!empty($email) && !empty($password)) {
-        // Mengambil nama depan dari email (contoh: budi@gmail.com -> Budi)
-        $nama_dari_email = ucwords(explode('@', $email)[0]);
-        
-        // Simpan nama pengguna ke session secara dinamis
-        $_SESSION['user_name'] = $nama_dari_email;
-        
-        header("Location: index.php");
-        exit;
+        try {
+            // Cari data user berdasarkan email atau nama_lengkap di database
+            $stmt = $pdo->prepare("SELECT * FROM users WHERE email = ? OR nama_lengkap = ?");
+            $stmt->execute([$email, $email]);
+            $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            // Cek apakah user ditemukan dan password-nya cocok
+            // (Catatan: jika di register.php password menggunakan password_hash, gunakan password_verify. 
+            // Jika masih plain text seperti '123456', bisa langsung dicek dengan ==)
+            if ($user && ($password === $user['password'] || password_verify($password, $user['password']))) {
+                
+                // Simpan sesi penting dengan aman ke dalam Session
+                $_SESSION['id_user'] = $user['id_user'];
+                $_SESSION['user_name'] = $user['nama_lengkap'];
+                
+                header("Location: index.php");
+                exit;
+            } else {
+                $error = "Email/Nama atau Kata Sandi salah!";
+            }
+        } catch (Exception $e) {
+            $error = "Terjadi kesalahan sistem: " . $e->getMessage();
+        }
     } else {
         $error = "Harap isi email dan kata sandi terlebih dahulu.";
     }
@@ -61,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <form method="POST" action="">
             <div class="mb-3">
-                <label class="form-label small fw-semibold text-dark">Email atau Nomor Telepon</label>
+                <label class="form-label small fw-semibold text-dark">Email atau Nama Lengkap</label>
                 <input type="text" name="email" class="form-control" placeholder="Masukkan email atau nama Anda" required autocomplete="off">
             </div>
             <div class="mb-3">

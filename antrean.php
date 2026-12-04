@@ -2,39 +2,40 @@
 session_start();
 include 'includes/db.php';
 
-// Pastikan user sudah login
-if (!isset($_SESSION['user_name'])) {
+// Pastikan user sudah login dan memiliki id_user di session
+if (!isset($_SESSION['user_name']) || !isset($_SESSION['id_user'])) {
     header("Location: login.php");
     exit;
 }
 
 $current_user = $_SESSION['user_name'];
+$id_user_login = intval($_SESSION['id_user']);
 $success_msg = '';
 
 // Ambil nilai poli dari URL jika ada (contoh: antrean.php?poli=Poli+Anak)
 $selected_poli = $_GET['poli'] ?? 'Poli Umum';
 
-// 1. Proses Hapus Satu Antrean
+// 1. Proses Hapus Satu Antrean (Hanya milik user yang sedang login)
 if (isset($_GET['hapus'])) {
     $id_hapus = intval($_GET['hapus']);
     try {
-        $stmtDel = $pdo->prepare("DELETE FROM hospital_queues WHERE id_queue = ?");
-        $stmtDel->execute([$id_hapus]);
+        $stmtDel = $pdo->prepare("DELETE FROM hospital_queues WHERE id_queue = ? AND id_user = ?");
+        $stmtDel->execute([$id_hapus, $id_user_login]);
         $success_msg = "Antrean berhasil dihapus dari sistem.";
     } catch (Exception $e) {
         $success_msg = "Gagal menghapus antrean: " . $e->getMessage();
     }
 }
 
-// 2. Proses Edit Nama Pasien
+// 2. Proses Edit Nama Pasien (Hanya milik user yang sedang login)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_antrean'])) {
     $id_edit = intval($_POST['id_queue'] ?? 0);
     $nama_baru = trim($_POST['nama_pasien_baru'] ?? '');
 
     if ($id_edit > 0 && !empty($nama_baru)) {
         try {
-            $stmtEdit = $pdo->prepare("UPDATE hospital_queues SET nama_pasien = ? WHERE id_queue = ?");
-            $stmtEdit->execute([$nama_baru, $id_edit]);
+            $stmtEdit = $pdo->prepare("UPDATE hospital_queues SET nama_pasien = ? WHERE id_queue = ? AND id_user = ?");
+            $stmtEdit->execute([$nama_baru, $id_edit, $id_user_login]);
             $success_msg = "Nama pasien berhasil diperbarui menjadi <strong>" . htmlspecialchars($nama_baru) . "</strong>!";
         } catch (Exception $e) {
             $success_msg = "Gagal memperbarui nama: " . $e->getMessage();
@@ -42,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit_antrean'])) {
     }
 }
 
-// 3. Proses Simpan Antrean Baru
+// 3. Proses Simpan Antrean Baru (Menyertakan id_user)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_antrean'])) {
     $nama_pasien = trim($_POST['nama_pasien'] ?? '');
     $nama_rs = trim($_POST['nama_rs'] ?? '');
@@ -55,9 +56,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_antrean'])) {
             $nomor_antrean = 'A-' . str_pad(rand(1, 99), 3, '0', STR_PAD_LEFT);
             $estimasi = rand(15, 45);
 
-            // Menyimpan data lengkap ke database
-            $stmt = $pdo->prepare("INSERT INTO hospital_queues (nama_pasien, nama_rs, poli_tujuan, nomor_antrean, estimasi_tunggu_menit, tanggal_kunjungan) VALUES (?, ?, ?, ?, ?, ?)");
-            $stmt->execute([$nama_pasien, $nama_rs, $poli_tujuan, $nomor_antrean, $estimasi, $tanggal_kunjungan]);
+            // Menyimpan data lengkap beserta id_user ke database
+            $stmt = $pdo->prepare("INSERT INTO hospital_queues (id_user, nama_pasien, nama_rs, poli_tujuan, nomor_antrean, estimasi_tunggu_menit, tanggal_kunjungan) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$id_user_login, $nama_pasien, $nama_rs, $poli_tujuan, $nomor_antrean, $estimasi, $tanggal_kunjungan]);
 
             $success_msg = "Berhasil mengambil nomor antrean: <strong>{$nomor_antrean}</strong> untuk pasien <strong>" . htmlspecialchars($nama_pasien) . "</strong>!";
         } catch (Exception $e) {
@@ -68,9 +69,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah_antrean'])) {
     }
 }
 
-// Ambil SELURUH daftar antrean dari database untuk ditampilkan
+// Ambil daftar antrean HANYA milik user yang sedang login
 try {
-    $stmt = $pdo->query("SELECT * FROM hospital_queues ORDER BY id_queue DESC");
+    $stmt = $pdo->prepare("SELECT * FROM hospital_queues WHERE id_user = ? ORDER BY id_queue DESC");
+    $stmt->execute([$id_user_login]);
     $allQueues = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $allQueues = [];
@@ -161,7 +163,7 @@ try {
             </form>
         </div>
 
-        <!-- Daftar Seluruh Riwayat Antrean Aktif -->
+        <!-- Daftar Riwayat Antrean Milik User -->
         <div class="figma-card">
             <div class="mb-4">
                 <h5 class="fw-bold mb-0"><i class="bi bi-ticket-perforated text-primary me-2"></i>Daftar Antrean Terdaftar</h5>
@@ -225,7 +227,7 @@ try {
                 </div>
             <?php else: ?>
                 <div class="text-center py-4 text-muted">
-                    <p class="small mb-0">Belum ada antrean yang terdaftar di database.</p>
+                    <p class="small mb-0">Belum ada antrean yang terdaftar untuk akun Anda.</p>
                 </div>
             <?php endif; ?>
         </div>
