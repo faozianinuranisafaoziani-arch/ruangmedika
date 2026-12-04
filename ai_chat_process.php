@@ -2,7 +2,6 @@
 header('Content-Type: application/json');
 session_start();
 
-// Pastikan user sudah login
 if (!isset($_SESSION['user_name'])) {
     echo json_encode(['reply' => 'Sesi Anda telah habis. Silakan login kembali.']);
     exit;
@@ -18,26 +17,25 @@ if (empty($userMessage)) {
     exit;
 }
 
-// Ambil API Key dari Environment Variable Railway (atau masukkan string API key langsung untuk uji coba)
-$apiKey = getenv('GEMINI_API_KEY') ?: 'MASUKKAN_API_KEY_GEMINI_ANDA_DISINI';
+// Ambil API Key dari Environment Variable Railway
+$apiKey = getenv('GEMINI_API_KEY');
 
 if (empty($apiKey)) {
-    echo json_encode(['reply' => 'Maaf, konfigurasi API AI belum diatur oleh administrator.']);
+    echo json_encode(['reply' => 'Konfigurasi GEMINI_API_KEY di Railway belum diisi. Silakan tambahkan di tab Variables Railway.']);
     exit;
 }
 
-// Gunakan model gemini-1.5-flash yang cepat dan efisien untuk chat
-$url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" . $apiKey;
+// Gunakan endpoint v1 dengan model gemini-1.5-flash
+$url = "https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=" . $apiKey;
 
-$prompt = "Kamu adalah {$doctorName}, seorang {$specialty} yang profesional, ramah, empatik, dan komunikatif di aplikasi RuangMedika. " .
-          "Jawablah keluhan pasien berikut dengan bahasa Indonesia yang santun, berikan saran kesehatan awal yang aman, dan tanyakan detail gejalanya jika diperlukan. " .
-          "Jawab secara natural seperti dokter sungguhan (panjang jawaban 2-3 kalimat saja, jangan terlalu panjang).\n\nPasien: " . $userMessage;
+$systemInstruction = "Kamu adalah {$doctorName}, seorang {$specialty} yang ramah, empatik, dan profesional di aplikasi RuangMedika. Jawablah keluhan kesehatan pasien dengan bahasa Indonesia yang santun, berikan edukasi awal atau saran kesehatan, dan ajukan pertanyaan penunjang jika perlu. Jawab singkat (2-3 kalimat).";
 
 $payload = [
     "contents" => [
         [
+            "role" => "user",
             "parts" => [
-                ["text" => $prompt]
+                ["text" => $systemInstruction . "\n\nPasien: " . $userMessage]
             ]
         ]
     ]
@@ -46,14 +44,28 @@ $payload = [
 $ch = curl_init($url);
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 curl_setopt($ch, CURLOPT_POST, true);
+curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false); // Menghindari isu sertifikat SSL lokal/server
 curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
 
 $response = curl_exec($ch);
+$err = curl_error($ch);
 curl_close($ch);
 
+if ($err) {
+    echo json_encode(['reply' => 'Gagal terhubung ke server AI: ' . $err]);
+    exit;
+}
+
 $result = json_decode($response, true);
-$aiReply = $result['candidates'][0]['content']['parts'][0]['text'] ?? 'Maaf, saat ini koneksi ke sistem medis sedang sibuk. Silakan coba beberapa saat lagi.';
+$aiReply = $result['candidates'][0]['content']['parts'][0]['text'] ?? '';
+
+if (empty($aiReply)) {
+    // Tampilkan pesan error dari API jika ada untuk debugging
+    $errorMsg = $result['error']['message'] ?? 'Respons AI kosong atau API Key tidak valid.';
+    echo json_encode(['reply' => 'Maaf, terjadi kendala pada sistem medis: ' . $errorMsg]);
+    exit;
+}
 
 echo json_encode(['reply' => trim($aiReply)]);
 ?>
