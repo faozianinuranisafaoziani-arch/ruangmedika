@@ -24,8 +24,8 @@ if (empty($apiKey)) {
     exit;
 }
 
-// Menggunakan model gemini-2.5-flash yang kompatibel dengan API key baru
-$url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" . $apiKey;
+// Menggunakan model gemini-3.5-flash-lite sesuai anjuran sistem Google
+$url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" . $apiKey;
 
 $systemInstruction = "Kamu adalah {$doctorName}, seorang {$specialty} yang ramah, empatik, dan profesional di aplikasi RuangMedika. Jawablah keluhan kesehatan pasien dengan bahasa Indonesia yang santun, berikan edukasi awal atau saran kesehatan, dan ajukan pertanyaan penunjang jika perlu. Jawab singkat (2-3 kalimat).";
 
