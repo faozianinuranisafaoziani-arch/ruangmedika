@@ -1,5 +1,13 @@
 <?php
+session_start();
 include 'includes/db.php';
+
+// Cek apakah user sudah login
+if (!isset($_SESSION['user_name'])) {
+    header("Location: login.php");
+    exit;
+}
+
 $id = $_GET['id'] ?? 1;
 try {
     $stmt = $pdo->prepare("SELECT * FROM doctors WHERE id_doctor = ?");
@@ -27,6 +35,10 @@ $spesialisasi = $doc['spesialisasi'] ?? 'Dokter Umum';
         .message-bubble { max-width: 75%; padding: 10px 14px; border-radius: 14px; margin-bottom: 10px; font-size: 0.9rem; }
         .user-msg { background: #0284c7; color: white; margin-left: auto; border-bottom-right-radius: 2px; }
         .doctor-msg { background: #e2e8f0; color: #1e293b; margin-right: auto; border-bottom-left-radius: 2px; }
+        .typing-indicator span { height: 8px; width: 8px; float: left; margin: 0 2px; background-color: #94a3b8; border-radius: 50%; display: inline-block; animation: bounce 1.3s infinite ease-in-out; }
+        .typing-indicator span:nth-child(2) { animation-delay: -1.1s; }
+        .typing-indicator span:nth-child(3) { animation-delay: -0.9s; }
+        @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
     </style>
 </head>
 <body>
@@ -37,11 +49,11 @@ $spesialisasi = $doc['spesialisasi'] ?? 'Dokter Umum';
                 <a href="detail-dokter.php?id=<?= $id ?>" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
                     <i class="bi bi-arrow-left me-1"></i> Keluar Konsultasi
                 </a>
-                <span class="badge bg-success-subtle text-success px-3 py-1 rounded-pill"><i class="bi bi-shield-check me-1"></i> Terhubung Aman (SSL)</span>
+                <span class="badge bg-success-subtle text-success px-3 py-1 rounded-pill"><i class="bi bi-shield-check me-1"></i> Terhubung Aman (SSL) • AI Powered</span>
             </div>
 
             <h4 class="fw-bold text-primary mb-1">Simulasi Konsultasi Daring</h4>
-            <p class="text-muted small mb-3">Sedang terhubung dengan: <strong class="text-dark"><?= htmlspecialchars($nama_dokter) ?></strong> (<?= htmlspecialchars($spesialisasi) ?>)</p>
+            <p class="text-muted small mb-3">Sedang terhubung dengan: <strong class="text-dark" id="doctorNameDisplay"><?= htmlspecialchars($nama_dokter) ?></strong> (<span id="doctorSpecialtyDisplay"><?= htmlspecialchars($spesialisasi) ?></span>)</p>
             <hr>
 
             <!-- Ruang Pesan Chat -->
@@ -61,12 +73,13 @@ $spesialisasi = $doc['spesialisasi'] ?? 'Dokter Umum';
         </div>
     </div>
 
-    <!-- Skrip Balasan Otomatis Beragam -->
+    <!-- Skrip Integrasi AI (Gemini API) -->
     <script>
         const chatBox = document.getElementById('chatBox');
         const messageInput = document.getElementById('messageInput');
         const sendBtn = document.getElementById('sendBtn');
-        const doctorName = "<?= htmlspecialchars($nama_dokter) ?>";
+        const doctorName = document.getElementById('doctorNameDisplay').innerText;
+        const specialty = document.getElementById('doctorSpecialtyDisplay').innerText;
 
         function appendMessage(text, sender) {
             const div = document.createElement('div');
@@ -76,36 +89,54 @@ $spesialisasi = $doc['spesialisasi'] ?? 'Dokter Umum';
             chatBox.scrollTop = chatBox.scrollHeight;
         }
 
-        // Variasi jawaban dokter berdasarkan kata kunci
-        function getSmartDoctorReply(userText) {
-            const lower = userText.toLowerCase();
-
-            if (lower.includes('hallo') || lower.includes('halo') || lower.includes('pagi') || lower.includes('siang')) {
-                return `Halo juga! Senang bisa terhubung dengan Anda. Silakan ceritakan detail keluhan atau pertanyaan kesehatan yang ingin dikonsultasikan.`;
-            } else if (lower.includes('iya') || lower.includes('ya') || lower.includes('oke')) {
-                return `Baiklah. Agar saya bisa memberikan saran medis yang lebih akurat, berapa lama gejala tersebut sudah Anda rasakan?`;
-            } else if (lower.includes('gigi') || lower.includes('sakit gigi') || lower.includes('gusi')) {
-                return `Untuk keluhan gigi atau gusi, hindari makanan yang terlalu panas atau dingin untuk sementara waktu. Apakah ada bagian gusi yang bengkak?`;
-            } else if (lower.includes('pusing') || lower.includes('kepala')) {
-                return `Keluhan pusing bisa disebabkan oleh kelelahan atau kurang cairan. Coba istirahat sejenak dan minum air putih hangat ya.`;
-            } else if (lower.includes('terima kasih') || lower.includes('makasih')) {
-                return `Sama-sama! Semoga lekas membaik. Jika butuh rujukan berobat ke RS, silakan gunakan menu Pendaftaran RS di halaman utama RuangMedika.`;
-            } else {
-                return `Keluhan "${userText}" sudah saya catat dengan baik. Apakah ada gejala lain yang menyertai kondisi ini?`;
-            }
+        // Fungsi menampilkan animasi mengetik (typing indicator)
+        function showTypingIndicator() {
+            const div = document.createElement('div');
+            div.className = 'message-bubble doctor-msg typing-container';
+            div.id = 'typingIndicator';
+            div.innerHTML = `<div class="typing-indicator"><span></span><span></span><span></span></div>`;
+            chatBox.appendChild(div);
+            chatBox.scrollTop = chatBox.scrollHeight;
         }
 
-        function handleSend() {
+        function removeTypingIndicator() {
+            const indicator = document.getElementById('typingIndicator');
+            if (indicator) indicator.remove();
+        }
+
+        async function handleSend() {
             const text = messageInput.value.trim();
             if (text === "") return;
 
             appendMessage(text, 'user');
             messageInput.value = "";
+            messageInput.disabled = true;
+            sendBtn.disabled = true;
 
-            setTimeout(() => {
-                const reply = getSmartDoctorReply(text);
-                appendMessage(reply, 'doctor');
-            }, 1000);
+            showTypingIndicator();
+
+            try {
+                const response = await fetch('ai_chat_process.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: text,
+                        doctor_name: doctorName,
+                        specialty: specialty
+                    })
+                });
+
+                const data = await response.json();
+                removeTypingIndicator();
+                appendMessage(data.reply, 'doctor');
+            } catch (error) {
+                removeTypingIndicator();
+                appendMessage("Maaf, terjadi gangguan jaringan saat menghubungi dokter.", 'doctor');
+            } finally {
+                messageInput.disabled = false;
+                sendBtn.disabled = false;
+                messageInput.focus();
+            }
         }
 
         sendBtn.addEventListener('click', handleSend);
