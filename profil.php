@@ -12,14 +12,20 @@ $userId = $_SESSION['id_user'] ?? 1;
 $updateMessage = "";
 
 // Proses jika form update dikirim
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_phone'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
+    $newNama = trim($_POST['nama_lengkap']);
     $newPhone = trim($_POST['no_telepon']);
+    
     try {
-        $updateStmt = $pdo->prepare("UPDATE users SET no_telepon = ? WHERE id_user = ?");
-        $updateStmt->execute([$newPhone, $userId]);
-        $updateMessage = "Nomor telepon berhasil diperbarui!";
+        $updateStmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, no_telepon = ? WHERE id_user = ?");
+        $updateStmt->execute([$newNama, $newPhone, $userId]);
+        
+        // Perbarui juga session nama agar header/tampilan langsung berubah
+        $_SESSION['user_name'] = $newNama;
+        
+        $updateMessage = "Profil berhasil diperbarui!";
     } catch (Exception $e) {
-        $updateMessage = "Gagal memperbarui nomor telepon.";
+        $updateMessage = "Gagal memperbarui profil.";
     }
 }
 
@@ -73,31 +79,31 @@ $telepon = !empty($user['no_telepon']) ? $user['no_telepon'] : '-';
             <?php endif; ?>
 
             <!-- Informasi Utama Profil -->
-            <div class="d-flex align-items-center mb-4">
-                <div class="avatar-box me-3">
-                    <i class="bi bi-person-fill"></i>
+            <div class="d-flex align-items-center justify-content-between mb-4">
+                <div class="d-flex align-items-center">
+                    <div class="avatar-box me-3">
+                        <i class="bi bi-person-fill"></i>
+                    </div>
+                    <div>
+                        <h3 class="fw-bold mb-1"><?= htmlspecialchars($nama) ?></h3>
+                        <p class="text-muted mb-1"><i class="bi bi-envelope me-1"></i> <?= htmlspecialchars($email) ?></p>
+                        <span class="badge bg-success-subtle text-success px-3 py-1 rounded-pill"><i class="bi bi-shield-check me-1"></i> Akun Terverifikasi • Pasien RuangMedika</span>
+                    </div>
                 </div>
-                <div>
-                    <h3 class="fw-bold mb-1"><?= htmlspecialchars($nama) ?></h3>
-                    <p class="text-muted mb-1"><i class="bi bi-envelope me-1"></i> <?= htmlspecialchars($email) ?></p>
-                    <span class="badge bg-success-subtle text-success px-3 py-1 rounded-pill"><i class="bi bi-shield-check me-1"></i> Akun Terverifikasi • Pasien RuangMedika</span>
-                </div>
+                <button class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#editProfileModal">
+                    <i class="bi bi-pencil-square me-1"></i> Edit Profil
+                </button>
             </div>
 
             <hr class="mb-4">
 
-            <!-- Informasi Akun & Nomor Telepon -->
+            <!-- Informasi Kontak & Akun -->
             <h5 class="fw-bold text-primary mb-3">Informasi Kontak & Akun</h5>
             <div class="row g-3 mb-4">
                 <div class="col-md-6">
                     <div class="p-3 bg-light rounded-3 border">
                         <small class="text-muted d-block mb-1">Nomor Telepon / WhatsApp</small>
-                        <div class="d-flex justify-content-between align-items-center">
-                            <span class="fw-semibold text-dark"><?= htmlspecialchars($telepon) ?></span>
-                            <button class="btn btn-sm btn-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#editPhoneModal">
-                                <i class="bi bi-pencil-square me-1"></i> Ubah
-                            </button>
-                        </div>
+                        <span class="fw-semibold text-dark"><?= htmlspecialchars($telepon) ?></span>
                     </div>
                 </div>
                 <div class="col-md-6">
@@ -116,25 +122,31 @@ $telepon = !empty($user['no_telepon']) ? $user['no_telepon'] : '-';
         </div>
     </div>
 
-    <!-- Modal Edit Nomor Telepon -->
-    <div class="modal fade" id="editPhoneModal" tabindex="-1" aria-labelledby="editPhoneModalLabel" aria-hidden="true">
+    <!-- Modal Edit Profil (Nama & No Telepon) -->
+    <div class="modal fade" id="editProfileModal" tabindex="-1" aria-labelledby="editProfileModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 rounded-4 shadow">
                 <form method="POST" action="">
                     <div class="modal-header border-0 pb-0">
-                        <h5 class="modal-title fw-bold text-primary" id="editPhoneModalLabel">Perbarui Nomor Telepon</h5>
+                        <h5 class="modal-title fw-bold text-primary" id="editProfileModalLabel">Edit Informasi Profil</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
-                        <p class="text-muted small mb-3">Masukkan nomor WhatsApp atau telepon yang aktif untuk keperluan konfirmasi layanan medis.</p>
+                        <p class="text-muted small mb-3">Perbarui nama lengkap dan nomor telepon Anda pada formulir di bawah ini.</p>
+                        
+                        <div class="mb-3">
+                            <label for="nama_lengkap" class="form-label small fw-semibold">Nama Lengkap</label>
+                            <input type="text" class="form-control rounded-pill px-3 py-2" id="nama_lengkap" name="nama_lengkap" value="<?= htmlspecialchars($nama) ?>" required>
+                        </div>
+
                         <div class="mb-3">
                             <label for="no_telepon" class="form-label small fw-semibold">Nomor Telepon / WhatsApp</label>
-                            <input type="text" class="form-control rounded-pill px-3 py-2" id="no_telepon" name="no_telepon" value="<?= htmlspecialchars($user['no_telepon'] ?? '') ?>" placeholder="Contoh: 081234567890" required>
+                            <input type="text" class="form-control rounded-pill px-3 py-2" id="no_telepon" name="no_telepon" value="<?= htmlspecialchars($user['no_telepon'] ?? '') ?>" placeholder="Contoh: 081234567890">
                         </div>
                     </div>
                     <div class="modal-footer border-0 pt-0">
                         <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
-                        <button type="submit" name="update_phone" class="btn btn-primary rounded-pill px-4">Simpan Perubahan</button>
+                        <button type="submit" name="update_profile" class="btn btn-primary rounded-pill px-4">Simpan Perubahan</button>
                     </div>
                 </form>
             </div>
