@@ -8,9 +8,10 @@ RUN apt-get update && apt-get install -y \
 # Aktifkan modul mod_rewrite Apache
 RUN a2enmod rewrite
 
-# Buat konfigurasi VirtualHost Apache agar mengizinkan akses penuh
+# Konfigurasi VirtualHost dengan DirectoryIndex eksplisit
 RUN echo '<VirtualHost *:8080>\n\
     DocumentRoot /var/www/html\n\
+    DirectoryIndex login.php index.php index.html\n\
     <Directory /var/www/html>\n\
         Options Indexes FollowSymLinks\n\
         AllowOverride All\n\
