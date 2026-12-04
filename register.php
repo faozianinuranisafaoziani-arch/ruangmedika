@@ -10,12 +10,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = $_POST['password'] ?? '';
 
     if (!empty($nama_lengkap) && !empty($email) && !empty($password)) {
-        // Simpan nama lengkap yang diinput saat registrasi ke session
-        $_SESSION['user_name'] = $nama_lengkap;
-        
-        // Langsung arahkan ke beranda setelah berhasil daftar
-        header("Location: index.php");
-        exit;
+        try {
+            // 1. Cek apakah email sudah terdaftar sebelumnya
+            $stmtCek = $pdo->prepare("SELECT id_user FROM users WHERE email = ?");
+            $stmtCek->execute([$email]);
+            if ($stmtCek->rowCount() > 0) {
+                $error_msg = "Email tersebut sudah terdaftar. Silakan gunakan email lain atau langsung Masuk.";
+            } else {
+                // 2. Simpan user baru ke database PostgreSQL Railway
+                $stmtInsert = $pdo->prepare("INSERT INTO users (nama_lengkap, email, password) VALUES (?, ?, ?)");
+                $stmtInsert->execute([$nama_lengkap, $email, $password]);
+
+                // 3. Ambil id_user yang baru saja dibuat
+                $new_id_user = $pdo->lastInsertId();
+
+                // 4. Set Session agar langsung otomatis login
+                $_SESSION['id_user'] = $new_id_user;
+                $_SESSION['user_name'] = $nama_lengkap;
+                
+                // 5. Arahkan ke beranda
+                header("Location: index.php");
+                exit;
+            }
+        } catch (Exception $e) {
+            $error_msg = "Gagal mendaftarkan akun: " . $e->getMessage();
+        }
     } else {
         $error_msg = "Semua kolom wajib diisi!";
     }
