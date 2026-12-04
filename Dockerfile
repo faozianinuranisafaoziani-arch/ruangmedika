@@ -8,12 +8,15 @@ RUN apt-get update && apt-get install -y \
 # Aktifkan modul mod_rewrite Apache
 RUN a2enmod rewrite
 
-# Konfigurasi VirtualHost dengan DirectoryIndex eksplisit
+# Salin seluruh isi proyek lokal ke folder web root Apache
+COPY . /var/www/html/
+
+# Konfigurasi VirtualHost dan izin akses
 RUN echo '<VirtualHost *:8080>\n\
     DocumentRoot /var/www/html\n\
-    DirectoryIndex login.php index.php index.html\n\
+    DirectoryIndex login.php index.php\n\
     <Directory /var/www/html>\n\
-        Options Indexes FollowSymLinks\n\
+        Options -Indexes +FollowSymLinks\n\
         AllowOverride All\n\
         Require all granted\n\
     </Directory>\n\
