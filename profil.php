@@ -2,35 +2,39 @@
 session_start();
 include 'includes/db.php';
 
-// Cek apakah user sudah login, jika belum arahkan ke halaman login
-if (!isset($_SESSION['user_name']) || !isset($_SESSION['id_user'])) {
+// Cek apakah user sudah login
+if (!isset($_SESSION['user_name'])) {
     header("Location: login.php");
     exit;
 }
 
-$id_user_login = intval($_SESSION['id_user']);
+$userId = $_SESSION['id_user'] ?? 1;
+$updateMessage = "";
 
-// Ambil data lengkap user terbaru dari database Railway
-try {
-    $stmtUser = $pdo->prepare("SELECT * FROM users WHERE id_user = ?");
-    $stmtUser->execute([$id_user_login]);
-    $userData = $stmtUser->fetch(PDO::FETCH_ASSOC);
-} catch (Exception $e) {
-    $userData = [];
+// Proses jika form update dikirim
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_phone'])) {
+    $newPhone = trim($_POST['no_telepon']);
+    try {
+        $updateStmt = $pdo->prepare("UPDATE users SET no_telepon = ? WHERE id_user = ?");
+        $updateStmt->execute([$newPhone, $userId]);
+        $updateMessage = "Nomor telepon berhasil diperbarui!";
+    } catch (Exception $e) {
+        $updateMessage = "Gagal memperbarui nomor telepon.";
+    }
 }
 
-$nama_user = $userData['nama_lengkap'] ?? $_SESSION['user_name'];
-$email_user = $userData['email'] ?? 'email@belumtersimpan.com';
-$no_telp = $userData['no_telepon'] ?? '-'; // Menampilkan nomor telepon asli dari database atau tanda - jika kosong
-
-// Ambil riwayat antrean HANYA milik user yang sedang login
+// Ambil data user terbaru dari database
 try {
-    $stmtQueue = $pdo->prepare("SELECT * FROM hospital_queues WHERE id_user = ? ORDER BY id_queue DESC LIMIT 3");
-    $stmtQueue->execute([$id_user_login]);
-    $userQueues = $stmtQueue->fetchAll(PDO::FETCH_ASSOC);
+    $stmt = $pdo->prepare("SELECT * FROM users WHERE id_user = ?");
+    $stmt->execute([$userId]);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
-    $userQueues = [];
+    $user = null;
 }
+
+$nama = $user['nama_lengkap'] ?? $_SESSION['user_name'];
+$email = $user['email'] ?? 'email@domain.com';
+$telepon = !empty($user['no_telepon']) ? $user['no_telepon'] : '-';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -43,86 +47,101 @@ try {
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>
         body { font-family: 'Inter', sans-serif; background-color: #f5f8fc; color: #1e293b; }
-        .navbar { background: #ffffff; border-bottom: 1px solid #e2e8f0; }
-        .navbar-brand { font-weight: 700; color: #0284c7 !important; letter-spacing: -0.5px; }
-        .profile-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.02); }
-        .avatar-circle { width: 80px; height: 80px; background: #e0f2fe; color: #0284c7; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2.2rem; }
+        .profile-container { max-width: 800px; margin: 40px auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 30px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); }
+        .avatar-box { width: 70px; height: 70px; background: #e0f2fe; color: #0284c7; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 1.8rem; font-weight: bold; }
     </style>
 </head>
 <body>
 
-    <!-- Navbar -->
-    <nav class="navbar navbar-expand-lg sticky-top py-3">
-        <div class="container">
-            <a class="navbar-brand d-flex align-items-center" href="index.php">
-                <span class="bg-primary text-white rounded-3 px-2 py-1 me-2 fw-bold">+</span>
-                RuangMedika
-            </a>
-            <div class="ms-auto">
-                <a href="index.php" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">
+    <div class="container">
+        <div class="profile-container">
+            <!-- Navigasi Atas -->
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <a href="index.php" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
                     <i class="bi bi-arrow-left me-1"></i> Kembali ke Beranda
                 </a>
+                <a href="logout.php" class="btn btn-outline-danger btn-sm rounded-pill px-3">
+                    <i class="bi bi-box-arrow-right me-1"></i> Keluar Akun
+                </a>
             </div>
-        </div>
-    </nav>
 
-    <!-- Main Content -->
-    <main class="container my-5" style="max-width: 800px;">
-        <div class="profile-card mb-4">
-            <div class="d-flex align-items-center gap-4 mb-4 pb-4 border-bottom">
-                <div class="avatar-circle">
+            <?php if (!empty($updateMessage)): ?>
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    <?= htmlspecialchars($updateMessage) ?>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            <?php endif; ?>
+
+            <!-- Informasi Utama Profil -->
+            <div class="d-flex align-items-center mb-4">
+                <div class="avatar-box me-3">
                     <i class="bi bi-person-fill"></i>
                 </div>
                 <div>
-                    <h3 class="fw-bold mb-1"><?= htmlspecialchars($nama_user) ?></h3>
-                    <p class="text-muted mb-2"><i class="bi bi-envelope me-1"></i> <?= htmlspecialchars($email_user) ?></p>
-                    <span class="badge bg-success-subtle text-success rounded-pill px-3 py-1">Akun Terverifikasi • Pasien RuangMedika</span>
+                    <h3 class="fw-bold mb-1"><?= htmlspecialchars($nama) ?></h3>
+                    <p class="text-muted mb-1"><i class="bi bi-envelope me-1"></i> <?= htmlspecialchars($email) ?></p>
+                    <span class="badge bg-success-subtle text-success px-3 py-1 rounded-pill"><i class="bi bi-shield-check me-1"></i> Akun Terverifikasi • Pasien RuangMedika</span>
                 </div>
             </div>
 
-            <h5 class="fw-bold mb-3">Informasi Akun</h5>
+            <hr class="mb-4">
+
+            <!-- Informasi Akun & Nomor Telepon -->
+            <h5 class="fw-bold text-primary mb-3">Informasi Kontak & Akun</h5>
             <div class="row g-3 mb-4">
                 <div class="col-md-6">
-                    <div class="p-3 bg-light rounded-4">
-                        <span class="text-muted small d-block">Nomor Telepon</span>
-                        <strong class="text-dark"><?= htmlspecialchars($no_telp) ?></strong>
+                    <div class="p-3 bg-light rounded-3 border">
+                        <small class="text-muted d-block mb-1">Nomor Telepon / WhatsApp</small>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-semibold text-dark"><?= htmlspecialchars($telepon) ?></span>
+                            <button class="btn btn-sm btn-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#editPhoneModal">
+                                <i class="bi bi-pencil-square me-1"></i> Ubah
+                            </button>
+                        </div>
                     </div>
                 </div>
                 <div class="col-md-6">
-                    <div class="p-3 bg-light rounded-4">
-                        <span class="text-muted small d-block">Status Keanggotaan</span>
-                        <strong class="text-primary">Regular Member / Umum</strong>
+                    <div class="p-3 bg-light rounded-3 border">
+                        <small class="text-muted d-block mb-1">Status Keanggotaan</small>
+                        <span class="fw-semibold text-dark">Regular Member / Umum</span>
                     </div>
                 </div>
             </div>
 
             <div class="d-flex gap-2">
-                <a href="antrean.php" class="btn btn-primary rounded-pill px-4 fw-semibold">Lihat Antrean Saya</a>
-                <a href="logout.php" class="btn btn-outline-danger rounded-pill px-4 fw-semibold">Keluar Akun</a>
+                <a href="antrean.php" class="btn btn-primary rounded-pill px-4">
+                    <i class="bi bi-ticket-perforated me-1"></i> Lihat Antrean Saya
+                </a>
             </div>
         </div>
+    </div>
 
-        <!-- Riwayat / Aktivitas Terakhir -->
-        <div class="profile-card">
-            <h5 class="fw-bold mb-3"><i class="bi bi-clock-history text-primary me-2"></i>Aktivitas & Riwayat Pendaftaran RS</h5>
-            <?php if (!empty($userQueues)): ?>
-                <div class="list-group list-group-flush">
-                    <?php foreach ($userQueues as $q): ?>
-                        <div class="list-group-item px-0 py-3 d-flex justify-content-between align-items-center">
-                            <div>
-                                <h6 class="fw-bold mb-1"><?= htmlspecialchars($q['nama_rs']) ?> - <?= htmlspecialchars($q['poli_tujuan']) ?></h6>
-                                <span class="text-muted small">Nomor Antrean: <strong><?= htmlspecialchars($q['nomor_antrean']) ?></strong></span>
-                            </div>
-                            <span class="badge bg-primary-subtle text-primary rounded-pill px-3">Aktif</span>
+    <!-- Modal Edit Nomor Telepon -->
+    <div class="modal fade" id="editPhoneModal" tabindex="-1" aria-labelledby="editPhoneModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 rounded-4 shadow">
+                <form method="POST" action="">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title fw-bold text-primary" id="editPhoneModalLabel">Perbarui Nomor Telepon</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="text-muted small mb-3">Masukkan nomor WhatsApp atau telepon yang aktif untuk keperluan konfirmasi layanan medis.</p>
+                        <div class="mb-3">
+                            <label for="no_telepon" class="form-label small fw-semibold">Nomor Telepon / WhatsApp</label>
+                            <input type="text" class="form-control rounded-pill px-3 py-2" id="no_telepon" name="no_telepon" value="<?= htmlspecialchars($user['no_telepon'] ?? '') ?>" placeholder="Contoh: 081234567890" required>
                         </div>
-                    <?php endforeach; ?>
-                </div>
-            <?php else: ?>
-                <p class="text-muted small mb-0">Belum ada riwayat pendaftaran poliklinik rumah sakit yang tercatat untuk akun Anda.</p>
-            <?php endif; ?>
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" name="update_phone" class="btn btn-primary rounded-pill px-4">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </div>
         </div>
-    </main>
+    </div>
 
+    <!-- Bootstrap JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
