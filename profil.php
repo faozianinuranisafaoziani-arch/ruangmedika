@@ -3,17 +3,30 @@ session_start();
 include 'includes/db.php';
 
 // Cek apakah user sudah login, jika belum arahkan ke halaman login
-if (!isset($_SESSION['user_name'])) {
+if (!isset($_SESSION['user_name']) || !isset($_SESSION['id_user'])) {
     header("Location: login.php");
     exit;
 }
 
-$nama_user = $_SESSION['user_name'];
-$email_user = $_SESSION['user_email'] ?? strtolower(str_replace(' ', '', $nama_user)) . '@ruangmedika.id';
+$id_user_login = intval($_SESSION['id_user']);
 
-// Mengambil riwayat antrean jika ada di database
+// Ambil data lengkap user terbaru dari database Railway
 try {
-    $stmtQueue = $pdo->query("SELECT * FROM hospital_queues ORDER BY id_queue DESC LIMIT 3");
+    $stmtUser = $pdo->prepare("SELECT * FROM users WHERE id_user = ?");
+    $stmtUser->execute([$id_user_login]);
+    $userData = $stmtUser->fetch(PDO::FETCH_ASSOC);
+} catch (Exception $e) {
+    $userData = [];
+}
+
+$nama_user = $userData['nama_lengkap'] ?? $_SESSION['user_name'];
+$email_user = $userData['email'] ?? 'email@belumtersimpan.com';
+$no_telp = $userData['no_telepon'] ?? '-'; // Menampilkan nomor telepon asli dari database atau tanda - jika kosong
+
+// Ambil riwayat antrean HANYA milik user yang sedang login
+try {
+    $stmtQueue = $pdo->prepare("SELECT * FROM hospital_queues WHERE id_user = ? ORDER BY id_queue DESC LIMIT 3");
+    $stmtQueue->execute([$id_user_login]);
     $userQueues = $stmtQueue->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $userQueues = [];
@@ -72,7 +85,7 @@ try {
                 <div class="col-md-6">
                     <div class="p-3 bg-light rounded-4">
                         <span class="text-muted small d-block">Nomor Telepon</span>
-                        <strong class="text-dark">+62 812-3456-7890</strong>
+                        <strong class="text-dark"><?= htmlspecialchars($no_telp) ?></strong>
                     </div>
                 </div>
                 <div class="col-md-6">
@@ -105,7 +118,7 @@ try {
                     <?php endforeach; ?>
                 </div>
             <?php else: ?>
-                <p class="text-muted small mb-0">Belum ada riwayat pendaftaran poliklinik rumah sakit yang tercatat.</p>
+                <p class="text-muted small mb-0">Belum ada riwayat pendaftaran poliklinik rumah sakit yang tercatat untuk akun Anda.</p>
             <?php endif; ?>
         </div>
     </main>
